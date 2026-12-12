@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#23262b">
 <title>Nuzlocke Tracker</title>
 <style>
@@ -14,7 +14,7 @@ html,body{margin:0;background:var(--ink)}
 body{font:15px/1.35 -apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--tx);overflow-wrap:anywhere}
 #app{max-width:480px;margin:0 auto;min-height:100vh;background:var(--bg);position:relative}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-.top{position:fixed;top:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:20;background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 6px;display:flex;align-items:center;gap:8px}
+.top{box-shadow:0 -400px 0 var(--ink);-webkit-backdrop-filter:none;backdrop-filter:none;position:fixed;top:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;z-index:20;background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 6px) 10px 6px;display:flex;align-items:center;gap:8px}
 .top .ib{width:38px;height:36px;border-radius:10px;background:var(--ink2);font-size:17px;flex:none}
 .seg{display:flex;background:var(--ink2);border-radius:10px;padding:2px;flex:1}
 .seg button{flex:1;padding:6px 2px;border-radius:8px;font-weight:600;font-size:13px;color:#b9bdc6}
@@ -56,6 +56,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mv{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:1px 0}
 .mv.stab{font-weight:800}
 .stabb{background:#f5b800;color:#3a2c00;font-size:10px;font-weight:900;padding:0 5px;border-radius:5px}
+.cat{font-size:10px;font-weight:800;padding:0 5px;border-radius:5px;color:#fff}.cat.ph{background:#d9602b}.cat.sp{background:#3b6fd4}.cat.s0{background:#8b909a}
 .big{width:100%;padding:13px;border-radius:12px;font-weight:700;font-size:16px;background:var(--red);color:#fff;margin-top:8px}
 .big.alt{background:var(--ink);}.big.lt{background:#fff;color:var(--ink);border:1px solid var(--line)}
 .home{min-height:100vh;background:linear-gradient(180deg,var(--ink) 0 46%,#fff 46% 49%,var(--bg) 49%);padding:calc(env(safe-area-inset-top,0px) + 30px) 18px calc(env(safe-area-inset-bottom,0px) + 24px)}
@@ -95,9 +96,12 @@ const MV={};MVS.split(";").forEach(x=>{const[a,t,p]=x.split("|");MV[norm(a)]=[t,
 
 /* ====== Utility ====== */
 const $=s=>document.querySelector(s);
+const pct=x=>{x=(x||"").trim();return !x?"?":/%/.test(x)?x:x+"%"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const SPR=id=>`https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-iv/heartgold-soulsilver/${id}.png`;
 const types=id=>TY[(+id||0)-1]||[];
+const PHYS=new Set("NLOVTRCWM".split(""));
+const catB=(t,p)=>p===0?`<span class="cat s0" title="Stato">Sta</span>`:PHYS.has(t)?`<span class="cat ph" title="Fisico">Fis</span>`:`<span class="cat sp" title="Speciale">Spe</span>`;
 const tbadge=t=>`<span class="tb" style="background:${TC[t]}">${TN[t]}</span>`;
 function toast(m){const e=document.createElement("div");e.className="toast";e.textContent=m;document.body.appendChild(e);setTimeout(()=>e.remove(),2400)}
 
@@ -148,7 +152,19 @@ async function loadDB(force){
 const lineOf=e=>e.lineaevolutiva&&e.lineaevolutiva!=="-"?e.lineaevolutiva:e.pokemon;
 function capturedLines(){const s=new Set();Object.values(S.areas).forEach(a=>{if(a.st==="c"&&a.line)s.add(a.line)});return s}
 function battlesMap(){const m=new Map();DB.bt.forEach(r=>{const n=r.nomebattaglia;if(!n)return;if(!m.has(n))m.set(n,[]);m.get(n).push(r)});return m}
-function levelCap(){let c=0;const m=battlesMap();for(const n in S.battles){if(!S.battles[n]||!m.has(n))continue;m.get(n).forEach(r=>{const v=parseInt(r.levelcap);if(v>c)c=v})}return c||"—"}
+function levelCap(){
+  const m=battlesMap();
+  const steps=[...DB.tl].sort((x,y)=>(parseFloat(x.step)||0)-(parseFloat(y.step)||0)).filter(x=>norm(x.tipo).startsWith("battaglia"));
+  let last="—";
+  for(const st of steps){
+    const rows=m.get(st.riferimento)||[];
+    const caps=rows.map(r=>parseInt(r.levelcap)).filter(v=>v>0);
+    const c=caps.length?Math.max(...caps):"—";
+    if(!S.battles[st.riferimento])return c;
+    last=c;
+  }
+  return last;
+}
 function filterTeam(rows){
   const st=norm(S.starter);
   return rows.filter(r=>{const s=norm(r.starter);if(!s||s==="")return true;return !st||s===st||s.includes(st)||st.includes(s)});
@@ -218,7 +234,7 @@ function areaHTML(name,lines,id){
         const ln=lineOf(e);const blk=S.dupes&&lines.has(ln)&&!(A.st==="c"&&A.line===ln);
         const rid=name+"|"+e._i;const sel=U.sel===rid;
         body+=`<button class="row ${blk?"blk":""} ${sel?"sel":""}" data-a="sel" data-v="${esc(rid)}"><img class="spr" src="${SPR(e.idpokedex)}" alt="" onerror="this.style.visibility='hidden'">
-         <div class="rt"><b>${esc(e.pokemon)}</b> ${types(e.idpokedex).map(tbadge).join("")}<small>Lv. ${esc(e.livello||"?")} · ${esc(e.percentuale||"?")}${blk?" · già catturato (Dupes)":""}</small></div></button>`;
+         <div class="rt"><b>${esc(e.pokemon)}</b> ${types(e.idpokedex).map(tbadge).join("")}<small>Lv. ${esc(e.livello||"?")} · ${esc(pct(e.percentuale))}${blk?" · già catturato (Dupes)":""}</small></div></button>`;
         if(sel)body+=`<div class="acts"><button class="g" data-a="cap" data-v="${esc(rid)}">Catturato</button><button class="r" data-a="lost" data-v="${esc(rid)}">Perso / KO</button><button data-a="clr" data-v="${esc(name)}">Annulla</button></div>`;
       });
     });
@@ -232,10 +248,10 @@ function moveHTML(raw,mon){
   const d=MV[norm(raw)];
   if(!d)return`<div class="mv"><span class="tb" style="background:#8b909a">?</span>${esc(raw)} <span class="mut">pot. n/d</span></div>`;
   const[t,p]=d;const mt=types(mon.idpokedex);const stab=p>0&&mt.includes(t);
-  return`<div class="mv ${stab?"stab":""}">${tbadge(t)}${esc(raw)} <span>${p>0?p:"Stato"}</span>${stab?`<span class="stabb">STAB</span><span>→ ${Math.floor(p*1.5)}</span>`:""}</div>`;
+  return`<div class="mv ${stab?"stab":""}">${tbadge(t)}${catB(t,p)}${esc(raw)} <span>${p>0?p:"Stato"}</span>${stab?`<span class="stabb">STAB</span><span>→ ${Math.floor(p*1.5)}</span>`:""}</div>`;
 }
 function monHTML(r){
-  const g=(r.sesso||"-").toUpperCase();const gb=g==="M"?`<span class="sx M">♂</span>`:g==="F"?`<span class="sx F">♀</span>`:`<span class="sx X">−</span>`;
+  const g0=(r.sesso||"").trim().toUpperCase();const g=(g0.includes("♂")||/^(M|MASCHIO|MALE)/.test(g0))?"M":(g0.includes("♀")||/^(F|FEMMINA|FEMALE)/.test(g0))?"F":"-";const gb=g==="M"?`<span class="sx M">♂</span>`:g==="F"?`<span class="sx F">♀</span>`:`<span class="sx X">−</span>`;
   const stats=[["PS",r.ps],["Att",r.attacco],["Dif",r.difesa],["SpA",r.attaccospeciale],["SpD",r.difesaspeciale],["Vel",r.velocita]].filter(x=>x[1]).map(x=>x[0]+" "+esc(x[1])).join(" · ");
   return`<div class="mon"><img class="ms" src="${SPR(r.idpokedex)}" alt="" onerror="this.style.visibility='hidden'"><div class="mi">
    <div class="h">${esc(r.pokemon)} ${gb}</div><div>${types(r.idpokedex).map(tbadge).join("")} Lv. ${esc(r.livello||"?")}${r.strumento&&r.strumento!=="-"?" · 🎒 "+esc(r.strumento):""}</div>
@@ -262,19 +278,23 @@ function battleHTML(name,rowsAll,id){
 
 /* ---- Pianifica ---- */
 function plannerHTML(){
+  const F=[["all","Tutti"],["d","Disponibili"],["c","Catturati (Dupes)"],["x","Esclusivi (1 zona)"]];
+  return`<div class="fl">${F.map(x=>`<button class="${U.flt===x[0]?"on":""}" data-a="flt" data-v="${x[0]}">${x[1]}</button>`).join("")}</div><input type="text" id="q" placeholder="Cerca Pokémon o numero…" value="${esc(U.q||"")}" autocomplete="off" autocapitalize="off" style="margin-bottom:10px"><div id="plist">${plannerList()}</div>`;
+}
+function plannerList(){
   const lines=capturedLines();const lost=new Set();Object.values(S.areas).forEach(a=>{if(a.st==="p"&&a.line)lost.add(a.line)});
   const m=new Map();
   DB.en.forEach(e=>{if(!e.pokemon)return;const k=lineOf(e);if(!m.has(k))m.set(k,{line:k,id:e.idpokedex,mons:new Set(),zones:[]});const o=m.get(k);o.mons.add(e.pokemon);o.zones.push(e)});
   let list=[...m.values()].map(o=>{o.nz=new Set(o.zones.map(z=>z.nomearea)).size;o.stt=lines.has(o.line)?"c":lost.has(o.line)?"p":"d";return o});
   const f=U.flt;
   list=list.filter(o=>f==="all"||(f==="d"&&o.stt==="d")||(f==="c"&&o.stt==="c")||(f==="x"&&o.nz===1));
+  const q=norm(U.q||"");if(q)list=list.filter(o=>norm([...o.mons].join(" ")+" "+o.line).includes(q)||String(+o.id).includes(q.replace(/^0+/,"")));
   list.sort((a,b)=>(+a.id||999)-(+b.id||999));
   const F=[["all","Tutti"],["d","Disponibili"],["c","Catturati (Dupes)"],["x","Esclusivi (1 zona)"]];
-  return`<div class="fl">${F.map(x=>`<button class="${f===x[0]?"on":""}" data-a="flt" data-v="${x[0]}">${x[1]}</button>`).join("")}</div>`+
-   (list.length?list.map(o=>{const open=U.open["p"+o.line];
+  return(list.length?list.map(o=>{const open=U.open["p"+o.line];
     const stt=o.stt==="c"?`<span class="st c">Catturato</span>`:o.stt==="p"?`<span class="st p">Perso</span>`:`<span class="st">Disponibile</span>`;
-    return`<div class="card"><button class="ah" data-a="tg" data-v="p${esc(o.line)}"><img class="spr" src="${SPR(o.id)}" alt="" onerror="this.style.visibility='hidden'"><span class="n">${esc([...o.mons].join(" / "))}<small class="mut" style="display:block;font-weight:500">${o.nz} ${o.nz===1?"zona":"zone"}</small></span>${stt}</button>
-     ${open?o.zones.map(z=>`<div class="row"><div class="rt"><b>${esc(z.nomearea)}</b><small>${esc(z.metodo||"-")}${z.periodo&&z.periodo!=="-"?" · "+esc(z.periodo):""} · ${esc(z.percentuale||"?")} · Lv. ${esc(z.livello||"?")}</small></div></div>`).join(""):""}</div>`}).join(""):`<div class="card" style="padding:16px">Nessun Pokémon per questo filtro.</div>`);
+    return`<div class="card"><button class="ah" data-a="tg" data-v="p${esc(o.line)}"><img class="spr" src="${SPR(o.id)}" alt="" onerror="this.style.visibility='hidden'"><span class="n"><span class="mut" style="font-weight:600">#${String(o.id).padStart(3,"0")}</span> ${esc([...o.mons].join(" / "))}<small class="mut" style="display:block;font-weight:500">${o.nz} ${o.nz===1?"zona":"zone"}</small></span>${stt}</button>
+     ${open?o.zones.map(z=>`<div class="row"><div class="rt"><b>${esc(z.nomearea)}</b><small>${esc(z.metodo||"-")}${z.periodo&&z.periodo!=="-"?" · "+esc(z.periodo):""} · ${esc(pct(z.percentuale))} · Lv. ${esc(z.livello||"?")}</small></div></div>`).join(""):""}</div>`}).join(""):`<div class="card" style="padding:16px">Nessun Pokémon per questo filtro.</div>`);
 }
 
 /* ====== Azioni ====== */
@@ -325,6 +345,8 @@ document.addEventListener("click",ev=>{
      <button class="big" data-a="exp">Esporta Backup (JSON)</button><button class="big lt" data-a="imp">Importa Backup (JSON)</button><button class="big lt" data-a="closeS">Chiudi</button>`)}
   else if(a==="closeS"){closeSheet()}
 });
+
+document.addEventListener("input",ev=>{if(ev.target.id==="q"){U.q=ev.target.value;const l=$("#plist");if(l)l.innerHTML=plannerList()}});
 
 /* ====== Avvio ====== */
 if(S.started&&localStorage.getItem("nz_csv_tl")){}
